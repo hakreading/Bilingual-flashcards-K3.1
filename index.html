@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bilingual Flashcards: English & Vietnamese</title>
+    <meta name="description" content="An interactive language learning game to practice reading and translating between English and Vietnamese. Features large, readable text and a step-by-step learning flow.">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="importmap">
+    {
+      "imports": {
+        "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+        "react": "https://esm.sh/react@18.2.0"
+      }
+    }
+    </script>
+    <style>
+      @keyframes fade-in {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .animate-fade-in {
+        animation: fade-in 0.5s ease-out forwards;
+      }
+    </style>
+</head>
+<body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+    <script type="module">
+        import React, { useState, useEffect, useMemo, useCallback } from 'react';
+        import ReactDOM from 'react-dom/client';
+
+        // --- From types.ts ---
+        const GameState = {
+            READ: 'READ',
+            TRANSLATE: 'TRANSLATE',
+            REVEAL: 'REVEAL',
+            COMPLETE: 'COMPLETE',
+        };
+
+        // --- From constants.ts ---
+        const SENTENCE_PAIRS = [
+            { english: 'Lucy and Ben are in the garden. 🌳👧👦', vietnamese: 'Lucy và Ben đang ở trong vườn. 🌳👧👦' },
+            { english: 'My father is a taxi driver. 👨‍✈️🚕', vietnamese: 'Bố tôi là một tài xế taxi. 👨‍✈️🚕' },
+            { english: 'The cat is under the table. 🐈👇', vietnamese: 'Con mèo đang ở dưới cái bàn. 🐈👇' },
+            { english: 'Tom and I are good friends. 😊🤝', vietnamese: 'Tom và tôi là bạn tốt. 😊🤝' },
+            { english: 'This book isn\'t interesting. 📖🥱', vietnamese: 'Cuốn sách này không thú vị. 📖🥱' },
+            { english: 'The children are at the playground. 👧👦🤸‍♀️', vietnamese: 'Những đứa trẻ đang ở sân chơi. 👧👦🤸‍♀️' },
+            { english: 'We are late for class. 🏃‍♀️🏃‍♂️💨', vietnamese: 'Chúng tôi bị muộn học. 🏃‍♀️🏃‍♂️💨' },
+            { english: 'Mary and Susan aren\'t busy now. 😌☕', vietnamese: 'Mary và Susan hiện tại không bận. 😌☕' },
+            { english: 'Your brother isn\'t very tall. 👦📏', vietnamese: 'Anh trai/Em trai của bạn không cao lắm. 👦📏' },
+            { english: 'Are they at home today? Yes, they are. 🏡✅', vietnamese: 'Hôm nay họ có ở nhà không? Có. 🏡✅' },
+            { english: 'Where is my red pencil? 🖍️❓', vietnamese: 'Bút chì màu đỏ của tôi ở đâu? 🖍️❓' },
+            { english: 'These chairs are new. 🪑✨', vietnamese: 'Những chiếc ghế này là mới. 🪑✨' },
+            { english: 'Some students are in the library. 📚🧑‍🎓', vietnamese: 'Một số học sinh đang ở trong thư viện. 📚🧑‍🎓' },
+            { english: 'The food in that café is delicious. 🍽️😋', vietnamese: 'Đồ ăn trong quán cà phê đó rất ngon. 🍽️😋' },
+            { english: 'Peter isn\'t from Canada. 🇨🇦❌', vietnamese: 'Peter không phải đến từ Canada. 🇨🇦❌' },
+            { english: 'You aren\'t very polite. 😠🗣️', vietnamese: 'Bạn không lịch sự lắm. 😠🗣️' },
+            { english: 'The boys are in the schoolyard. 👦🏫', vietnamese: 'Các cậu bé đang ở sân trường. 👦🏫' },
+            { english: 'Hoa isn\'t from Hanoi. 🇻🇳🍜', vietnamese: 'Hoa không phải đến từ Hà Nội. 🇻🇳🍜' },
+            { english: 'Mr Brown is my science teacher. 👨‍🔬🔬', vietnamese: 'Thầy Brown là giáo viên khoa học của tôi. 👨‍🔬🔬' },
+            { english: 'The shop assistant is very kind. 😊🛍️', vietnamese: 'Nhân viên bán hàng rất tử tế. 😊🛍️' },
+            { english: 'Is the dog in the garden? No, it isn\'t. 🐶🌳❌', vietnamese: 'Con chó có ở trong vườn không? Không. 🐶🌳❌' },
+            { english: 'There are some apples on the table. 🍎🍏', vietnamese: 'Có vài quả táo trên bàn. 🍎🍏' },
+            { english: 'What is your favourite colour? 🎨❓', vietnamese: 'Màu yêu thích của bạn là gì? 🎨❓' },
+            { english: 'My sister\'s hair is long and curly. 👩‍🦱💇‍♀️', vietnamese: 'Tóc của chị/em gái tôi dài và xoăn. 👩‍🦱💇‍♀️' },
+            { english: 'The water is too cold to swim. 💧🥶🏊‍♀️', vietnamese: 'Nước quá lạnh để bơi. 💧🥶🏊‍♀️' },
+            { english: 'Bananas are yellow and sweet. 🍌😋', vietnamese: 'Chuối thì màu vàng và ngọt. 🍌😋' },
+            { english: 'When is your birthday? 🎂🎉', vietnamese: 'Sinh nhật của bạn là khi nào? 🎂🎉' },
+            { english: 'Lucas is an engineer. 👷‍♂️🏗️', vietnamese: 'Lucas là một kỹ sư. 👷‍♂️🏗️' },
+            { english: 'Maria isn\'t a nurse. 👩‍⚕️❌', vietnamese: 'Maria không phải là một y tá. 👩‍⚕️❌' },
+            { english: 'David is in the living room. 🛋️👨', vietnamese: 'David đang ở trong phòng khách. 🛋️👨' },
+            { english: 'What are those people doing? 🤔🤷‍♂️', vietnamese: 'Những người kia đang làm gì? 🤔🤷‍♂️' },
+            { english: 'Jenny is writing an email. ✍️📧', vietnamese: 'Jenny đang viết một email. ✍️📧' },
+            { english: 'Why are you so tired today? 😩😴', vietnamese: 'Tại sao hôm nay bạn lại mệt mỏi như vậy? 😩😴' },
+            { english: 'They are waiting for the bus. 🚌⏰', vietnamese: 'Họ đang đợi xe buýt. 🚌⏰' },
+            { english: 'Thomas isn\'t at work today. 👨‍💼❌', vietnamese: 'Hôm nay Thomas không đi làm. 👨‍💼❌' },
+            { english: 'The twins are very noisy. 👯‍♀️🗣️', vietnamese: 'Hai chị em sinh đôi rất ồn ào. 👯‍♀️🗣️' },
+            { english: 'Anna is washing the dishes. 🍽️🧼', vietnamese: 'Anna đang rửa chén. 🍽️🧼' },
+            { english: 'Where is he? I can\'t see him. 👀❓', vietnamese: 'Anh ấy ở đâu? Tôi không thể thấy anh ấy. 👀❓' },
+            { english: 'Michael and Laura aren\'t in class. 🏫❌', vietnamese: 'Michael và Laura không có trong lớp. 🏫❌' },
+            { english: 'What is your father\'s job? 👨‍💼❓', vietnamese: 'Nghề nghiệp của bố bạn là gì? 👨‍💼❓' },
+            { english: 'You and Tom are very lucky. 🍀😊', vietnamese: 'Bạn và Tom rất may mắn. 🍀😊' },
+            { english: 'Emma isn\'t a lawyer. 👩‍⚖️❌', vietnamese: 'Emma không phải là một luật sư. 👩‍⚖️❌' },
+            { english: 'My art teacher is from Italy. 👩‍🎨🇮🇹', vietnamese: 'Giáo viên mỹ thuật của tôi đến từ Ý. 👩‍🎨🇮🇹' },
+            { english: 'Sophie is my best friend. 🤗💖', vietnamese: 'Sophie là bạn thân nhất của tôi. 🤗💖' },
+            { english: 'There aren\'t any cats in the kitchen. 🐈🍳❌', vietnamese: 'Không có con mèo nào trong bếp. 🐈🍳❌' },
+            { english: 'What are they cooking? Pasta. 🍝👩‍🍳', vietnamese: 'Họ đang nấu món gì vậy? Mì ống. 🍝👩‍🍳' },
+            { english: 'Tokyo is a very big city. 🏙️🇯🇵', vietnamese: 'Tokyo là một thành phố rất lớn. 🏙️🇯🇵' },
+            { english: 'Robert is a pilot. 👨‍✈️✈️', vietnamese: 'Robert là một phi công. 👨‍✈️✈️' },
+            { english: 'Lisa and John aren\'t from Japan. 🇯🇵❌', vietnamese: 'Lisa và John không phải đến từ Nhật Bản. 🇯🇵❌' },
+            { english: 'What time is your English class? ⏰📚', vietnamese: 'Lớp tiếng Anh của bạn lúc mấy giờ? ⏰📚' },
+            { english: 'The girl\'s dress isn\'t red. 👗🟥❌', vietnamese: 'Chiếc váy của cô gái không phải màu đỏ. 👗🟥❌' },
+            { english: 'What colour are your shoes? Black. 👟⬛', vietnamese: 'Giày của bạn màu gì? Màu đen. 👟⬛' },
+            { english: 'The car is fast and expensive. 🚗💨💰', vietnamese: 'Chiếc ô tô này nhanh và đắt tiền. 🚗💨💰' },
+            { english: 'Mr Harris\'s son is very clever. 👦💡', vietnamese: 'Con trai của ông Harris rất thông minh. 👦💡' },
+            { english: 'Why is your sister angry? 😡❓', vietnamese: 'Tại sao chị/em gái bạn lại tức giận? 😡❓' },
+            { english: 'Some letters are on the teacher\'s desk. ✉️👩‍🏫', vietnamese: 'Một số lá thư/chữ cái nằm trên bàn giáo viên. ✉️👩‍🏫' },
+            { english: 'Tom and Harry are brothers. 👦🤝👦', vietnamese: 'Tom và Harry là anh em. 👦🤝👦' },
+            { english: 'My mother is at the supermarket. 👩‍🦱🛒', vietnamese: 'Mẹ tôi đang ở siêu thị. 👩‍🦱🛒' },
+            { english: 'The dog is in the garden. 🐶🌳', vietnamese: 'Con chó đang ở trong vườn. 🐶🌳' },
+            { english: 'We are very happy today. 😄🎉', vietnamese: 'Hôm nay chúng tôi rất vui. 😄🎉' },
+            { english: 'This phone isn\'t cheap. 📱💰', vietnamese: 'Chiếc điện thoại này không rẻ. 📱💰' },
+            { english: 'The students are in the classroom. 🧑‍🎓🏫', vietnamese: 'Các học sinh đang ở trong lớp học. 🧑‍🎓🏫' },
+            { english: 'I am ready for the test. 💪📝', vietnamese: 'Tôi đã sẵn sàng cho bài kiểm tra. 💪📝' },
+            { english: 'My cousins aren\'t at home now. 👨‍👩‍👧‍👦🏡❌', vietnamese: 'Các anh chị em họ của tôi hiện không có nhà. 👨‍👩‍👧‍👦🏡❌' },
+            { english: 'Your sister isn\'t in her room. 👧🚪❌', vietnamese: 'Chị/em gái của bạn không có trong phòng. 👧🚪❌' },
+            { english: 'Are they from Spain? Yes, they are. 🇪🇸✅', vietnamese: 'Họ có đến từ Tây Ban Nha không? Có. 🇪🇸✅' },
+            { english: 'Where is my blue notebook? 📘❓', vietnamese: 'Quyển sổ màu xanh của tôi ở đâu? 📘❓' },
+            { english: 'The shoes are under the bed. 👟🛏️', vietnamese: 'Đôi giày đang ở dưới gầm giường. 👟🛏️' },
+            { english: 'Some teachers are in the meeting room. 👨‍🏫👩‍🏫🏢', vietnamese: 'Một số giáo viên đang ở trong phòng họp. 👨‍🏫👩‍🏫🏢' },
+            { english: 'The milk is in the fridge. 🥛🧊', vietnamese: 'Sữa đang ở trong tủ lạnh. 🥛🧊' },
+            { english: 'Helen isn\'t my classmate. 👯‍♀️❌', vietnamese: 'Helen không phải là bạn cùng lớp của tôi. 👯‍♀️❌' },
+            { english: 'We aren\'t tired after school. 🏫😌', vietnamese: 'Chúng tôi không mệt sau giờ học. 🏫😌' },
+            { english: 'The boys are very noisy. 👦🗣️📢', vietnamese: 'Các cậu bé rất ồn ào. 👦🗣️📢' },
+            { english: 'Lan isn\'t in the kitchen. 👩‍🍳🍳❌', vietnamese: 'Lan không có trong bếp. 👩‍🍳🍳❌' },
+            { english: 'Mr Johnson is our math teacher. 👨‍🏫➕➖', vietnamese: 'Thầy Johnson là giáo viên toán của chúng tôi. 👨‍🏫➕➖' },
+            { english: 'The cook is very busy today. 👨‍🍳🔥', vietnamese: 'Đầu bếp hôm nay rất bận rộn. 👨‍🍳🔥' },
+            { english: 'Is the cat on the sofa? No, it isn\'t. 🐈🛋️❌', vietnamese: 'Con mèo có ở trên ghế sofa không? Không. 🐈🛋️❌' },
+            { english: 'There are some bananas on the table. 🍌🍌', vietnamese: 'Có vài quả chuối trên bàn. 🍌🍌' },
+            { english: 'What is your brother\'s name? 👦❓', vietnamese: 'Tên anh trai/em trai của bạn là gì? 👦❓' },
+            { english: 'The man\'s car is new and shiny. 👨🚗✨', vietnamese: 'Chiếc ô tô của người đàn ông mới và sáng bóng. 👨🚗✨' },
+            { english: 'This tea is too sweet for me. 🍵🍬', vietnamese: 'Trà này quá ngọt đối với tôi. 🍵🍬' },
+            { english: 'Apples are my favourite fruit. 🍎❤️', vietnamese: 'Táo là loại trái cây yêu thích của tôi. 🍎❤️' },
+            { english: 'When is your next lesson? 🗓️📚', vietnamese: 'Khi nào là tiết học tiếp theo của bạn? 🗓️📚' },
+            { english: 'Olivia is a talented dancer. 💃✨', vietnamese: 'Olivia là một vũ công tài năng. 💃✨' },
+            { english: 'Mark isn\'t from London. 🇬🇧❌', vietnamese: 'Mark không phải đến từ London. 🇬🇧❌' },
+            { english: 'Ben is in the library. 👨‍🎓📚', vietnamese: 'Ben đang ở trong thư viện. 👨‍🎓📚' },
+            { english: 'What are the students writing? ✍️🧑‍🎓', vietnamese: 'Các học sinh đang viết gì? ✍️🧑‍🎓' },
+            { english: 'Kelly is cleaning the floor. 🧹🧼', vietnamese: 'Kelly đang lau sàn. 🧹🧼' },
+            { english: 'Why are they late again? ⏰😠', vietnamese: 'Tại sao họ lại đến muộn nữa? ⏰😠' },
+            { english: 'They are watching TV in the living room. 📺🛋️', vietnamese: 'Họ đang xem TV trong phòng khách. 📺🛋️' },
+            { english: 'My parents aren\'t rich. 👨‍👩‍👧‍👦💰❌', vietnamese: 'Bố mẹ tôi không giàu. 👨‍👩‍👧‍👦💰❌' },
+            { english: 'The children are playing football. 👧👦⚽️', vietnamese: 'Những đứa trẻ đang chơi bóng đá. 👧👦⚽️' },
+            { english: 'Ella is feeding her cat. 👩❤️🐈', vietnamese: 'Ella đang cho mèo của cô ấy ăn. 👩❤️🐈' },
+            { english: 'Where is your backpack? 🎒❓', vietnamese: 'Ba lô của bạn ở đâu? 🎒❓' },
+            { english: 'David and Sam aren\'t busy. 🧑‍🤝‍🧑😌', vietnamese: 'David và Sam không bận. 🧑‍🤝‍🧑😌' },
+            { english: 'What is her favourite subject? 👩‍🏫📚❤️', vietnamese: 'Môn học yêu thích của cô ấy là gì? 👩‍🏫📚❤️' },
+            { english: 'You and I are good teammates. 🤝🏆', vietnamese: 'Bạn và tôi là đồng đội tốt. 🤝🏆' },
+            { english: 'Julia isn\'t an actress. 🎭❌', vietnamese: 'Julia không phải là một nữ diễn viên. 🎭❌' },
+            { english: 'My new teacher is from Australia. 👩‍🏫🇦🇺', vietnamese: 'Giáo viên mới của tôi đến từ Úc. 👩‍🏫🇦🇺' },
+            { english: 'Chris is my online friend. 💻🧑‍🤝‍🧑', vietnamese: 'Chris là bạn trực tuyến của tôi. 💻🧑‍🤝‍🧑' },
+            { english: 'There aren\'t any apples left. 🍎➡️🗑️', vietnamese: 'Không còn quả táo nào. 🍎➡️🗑️' },
+            { english: 'What are they doing now? 🤔❓', vietnamese: 'Bây giờ họ đang làm gì? 🤔❓' },
+            { english: 'Seoul is the capital of South Korea. 🇰🇷🏙️', vietnamese: 'Seoul là thủ đô của Hàn Quốc. 🇰🇷🏙️' },
+            { english: 'James is a photographer. 📸👨‍🎨', vietnamese: 'James là một nhiếp ảnh gia. 📸👨‍🎨' },
+            { english: 'Lily and Anna aren\'t sisters. 👧👩❌', vietnamese: 'Lily và Anna không phải là chị em. 👧👩❌' },
+            { english: 'What time is the next train? 🚂⏰', vietnamese: 'Mấy giờ thì chuyến tàu tiếp theo đến? 🚂⏰' },
+            { english: 'The boy\'s shoes aren\'t dirty. 👟✨', vietnamese: 'Đôi giày của cậu bé không bẩn. 👟✨' },
+            { english: 'What colour are your pencils? Green. 🖍️💚', vietnamese: 'Bút chì của bạn màu gì? Màu xanh lá. 🖍️💚' },
+            { english: 'The table is made of wood. 🪵🪑', vietnamese: 'Cái bàn được làm bằng gỗ. 🪵🪑' },
+            { english: 'Emma\'s brother is very friendly. 😊👦', vietnamese: 'Anh trai/em trai của Emma rất thân thiện. 😊👦' },
+            { english: 'Why is your friend upset? 😢❓', vietnamese: 'Tại sao bạn của bạn lại buồn? 😢❓' },
+            { english: 'Some bottles are on the floor. 🍾🍾', vietnamese: 'Một số chai đang ở trên sàn. 🍾🍾' },
+            { english: 'Tom and his friends are at the bus stop. 🚌🚏', vietnamese: 'Tom và bạn bè đang ở trạm xe buýt. 🚌🚏' },
+            { english: 'My aunt is a nurse. 👩‍⚕️❤️', vietnamese: 'Dì/cô của tôi là một y tá. 👩‍⚕️❤️' },
+            { english: 'The keys are on the table. 🔑🔑', vietnamese: 'Chìa khóa đang ở trên bàn. 🔑🔑' },
+            { english: 'We are very busy this morning. ☀️🏃‍♀️💨', vietnamese: 'Sáng nay chúng tôi rất bận. ☀️🏃‍♀️💨' },
+            { english: 'That shop isn\'t open on Sunday. 🛍️❌🗓️', vietnamese: 'Cửa hàng đó không mở cửa vào Chủ nhật. 🛍️❌🗓️' },
+            { english: 'The students are from Japan. 🧑‍🎓🇯🇵', vietnamese: 'Các học sinh đến từ Nhật Bản. 🧑‍🎓🇯🇵' },
+            { english: 'I am very thirsty. 💧🥵', vietnamese: 'Tôi rất khát. 💧🥵' },
+            { english: 'My cousins aren\'t from England. 👨‍👩‍👧‍👦🏴󠁧󠁢󠁥󠁮󠁧󠁿❌', vietnamese: 'Các anh chị em họ của tôi không phải đến từ Anh. 👨‍👩‍👧‍👦🏴󠁧󠁢󠁥󠁮󠁧󠁿❌' },
+            { english: 'Your dog isn\'t very big. 🐶📏', vietnamese: 'Con chó của bạn không lớn lắm. 🐶📏' },
+            { english: 'Are they ready for the trip? Yes, they are. ✈️🧳✅', vietnamese: 'Họ đã sẵn sàng cho chuyến đi chưa? Rồi. ✈️🧳✅' },
+            { english: 'Where is the nearest bank? 🏦❓', vietnamese: 'Ngân hàng gần nhất ở đâu? 🏦❓' },
+            { english: 'These apples are very fresh. 🍎✨', vietnamese: 'Những quả táo này rất tươi. 🍎✨' },
+            { english: 'Some boys are playing in the yard. 👦⚽️🌳', vietnamese: 'Một số cậu bé đang chơi trong sân. 👦⚽️🌳' },
+            { english: 'The soup is delicious. 🥣😋', vietnamese: 'Món súp này rất ngon. 🥣😋' },
+            { english: 'Liam isn\'t a musician. 🎸❌', vietnamese: 'Liam không phải là một nhạc sĩ. 🎸❌' },
+            { english: 'We aren\'t at the cinema. 🎬🍿❌', vietnamese: 'Chúng tôi không ở rạp chiếu phim. 🎬🍿❌' },
+            { english: 'The men are very strong. 💪👨', vietnamese: 'Những người đàn ông rất khỏe. 💪👨' },
+            { english: 'Huong isn\'t my classmate. 🧑‍🤝‍🧑❌', vietnamese: 'Hương không phải là bạn cùng lớp của tôi. 🧑‍🤝‍🧑❌' },
+            { english: 'Mr Carter is a famous writer. 👨‍📝✒️', vietnamese: 'Ông Carter là một nhà văn nổi tiếng. 👨‍📝✒️' },
+            { english: 'The waiter is polite and friendly. 🤵‍♂️😊', vietnamese: 'Người phục vụ lịch sự và thân thiện. 🤵‍♂️😊' },
+            { english: 'Is the sandwich on the plate? No, it isn\'t. 🥪🍽️❌', vietnamese: 'Bánh sandwich có ở trên đĩa không? Không. 🥪🍽️❌' },
+            { english: 'There are some people outside. 🚶‍♀️🚶‍♂️🌳', vietnamese: 'Có vài người ở bên ngoài. 🚶‍♀️🚶‍♂️🌳' },
+            { english: 'What is your phone number? 📱❓', vietnamese: 'Số điện thoại của bạn là gì? 📱❓' },
+            { english: 'The baby\'s eyes are blue. 👶💙', vietnamese: 'Mắt em bé màu xanh lam. 👶💙' },
+            { english: 'This juice is too sour. 🍋😖', vietnamese: 'Nước ép này quá chua. 🍋😖' },
+            { english: 'Grapes are purple or green. 🍇🟢🟣', vietnamese: 'Nho có màu tím hoặc xanh lá. 🍇🟢🟣' },
+            { english: 'When is your father\'s birthday? 👨🎂', vietnamese: 'Khi nào là sinh nhật của bố bạn? 👨🎂' },
+            { english: 'Sara is a very good student. 👩‍🎓🌟', vietnamese: 'Sara là một học sinh rất giỏi. 👩‍🎓🌟' },
+            { english: 'John isn\'t from Brazil. 🇧🇷❌', vietnamese: 'John không phải đến từ Brazil. 🇧🇷❌' },
+            { english: 'Mia is in her bedroom. 👩🛌', vietnamese: 'Mia đang ở trong phòng ngủ của cô ấy. 👩🛌' },
+            { english: 'What are the children drawing? 👧👦🎨', vietnamese: 'Những đứa trẻ đang vẽ gì? 👧👦🎨' },
+            { english: 'Paul is helping his mother. 👦❤️👩', vietnamese: 'Paul đang giúp mẹ của mình. 👦❤️👩' },
+            { english: 'Why are you late again? ⏰😡', vietnamese: 'Tại sao bạn lại đến muộn nữa? ⏰😡' },
+            { english: 'They are eating lunch together. 🍽️😋🧑‍🤝‍🧑', vietnamese: 'Họ đang ăn trưa cùng nhau. 🍽️😋🧑‍🤝‍🧑' },
+            { english: 'The teacher isn\'t angry. 👩‍🏫😊', vietnamese: 'Giáo viên không giận. 👩‍🏫😊' },
+            { english: 'The boys are near the river. 👦🏞️', vietnamese: 'Các cậu bé đang ở gần con sông. 👦🏞️' },
+            { english: 'Emma is cleaning her shoes. 👟✨🧼', vietnamese: 'Emma đang lau giày. 👟✨🧼' },
+            { english: 'Where is your sister? 👩❓', vietnamese: 'Chị/em gái của bạn ở đâu? 👩❓' },
+            { english: 'Mark and Lily aren\'t classmates. 🧑‍🤝‍🧑❌', vietnamese: 'Mark và Lily không phải là bạn cùng lớp. 🧑‍🤝‍🧑❌' },
+            { english: 'What is her favourite hobby? 🎨❤️❓', vietnamese: 'Sở thích yêu thích của cô ấy là gì? 🎨❤️❓' },
+            { english: 'You and I are in the same team. 🤝🏆', vietnamese: 'Bạn và tôi ở cùng một đội. 🤝🏆' },
+            { english: 'Sandy isn\'t an artist. 👩‍🎨❌', vietnamese: 'Sandy không phải là một nghệ sĩ. 👩‍🎨❌' },
+            { english: 'My PE teacher is very tall. 👨‍🏫📏', vietnamese: 'Giáo viên thể dục của tôi rất cao. 👨‍🏫📏' },
+            { english: 'Helen is my class monitor. 👩‍🎓🌟', vietnamese: 'Helen là lớp trưởng của tôi. 👩‍🎓🌟' },
+            { english: 'There aren\'t any students in the hall. 🏫🧍‍♀️🧍‍♂️❌', vietnamese: 'Không có học sinh nào trong hội trường. 🏫🧍‍♀️🧍‍♂️❌' },
+            { english: 'What are they talking about? 🤔🗣️', vietnamese: 'Họ đang nói về cái gì? 🤔🗣️' },
+            { english: 'Bangkok is a busy city. 🏙️🇹🇭', vietnamese: 'Bangkok là một thành phố bận rộn. 🏙️🇹🇭' },
+            { english: 'Patrick is an electrician. 👨‍🔧💡', vietnamese: 'Patrick là một thợ điện. 👨‍🔧💡' },
+            { english: 'Sue and Peter aren\'t at the party. 🎉❌', vietnamese: 'Sue và Peter không có mặt tại bữa tiệc. 🎉❌' },
+            { english: 'What time is your train? 🚆⏰❓', vietnamese: 'Mấy giờ thì tàu của bạn chạy? 🚆⏰❓' },
+            { english: 'The girl\'s eyes aren\'t brown. 👧👁️❌🟫', vietnamese: 'Mắt của cô gái không phải màu nâu. 👧👁️❌🟫' },
+            { english: 'What colour are your gloves? White. 🧤⚪', vietnamese: 'Găng tay của bạn màu gì? Màu trắng. 🧤⚪' },
+            { english: 'The bus is full of people. 🚌👨‍👩‍👧‍👦', vietnamese: 'Chiếc xe buýt đầy người. 🚌👨‍👩‍👧‍👦' },
+            { english: 'Jack\'s mother is very kind. 👩❤️😊', vietnamese: 'Mẹ của Jack rất tốt bụng. 👩❤️😊' },
+            { english: 'Why is your bedroom messy? 🛌👕👖❓', vietnamese: 'Tại sao phòng ngủ của bạn lại bừa bộn? 🛌👕👖❓' },
+            { english: 'Some notebooks are on the shelf. 📚📖', vietnamese: 'Một số cuốn sổ đang ở trên kệ. 📚📖' },
+        ];
+
+        // --- From App.tsx ---
+        const SpeakerIcon = ({ className }) => (
+            React.createElement('svg', { xmlns: "http://www.w3.org/2000/svg", className: className || "h-6 w-6", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2 },
+                React.createElement('path', { strokeLinecap: "round", strokeLinejoin: "round", d: "M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" })
+            )
+        );
+
+        const App = () => {
+            const [sentences, setSentences] = useState([]);
+            const [currentIndex, setCurrentIndex] = useState(0);
+            const [gameState, setGameState] = useState(GameState.READ);
+            const [isSpeaking, setIsSpeaking] = useState(false);
+            const canSpeak = 'speechSynthesis' in window;
+
+            const shuffleSentences = useCallback(() => {
+                return [...SENTENCE_PAIRS].sort(() => Math.random() - 0.5);
+            }, []);
+
+            useEffect(() => {
+                setSentences(shuffleSentences());
+            }, [shuffleSentences]);
+
+            const currentPair = useMemo(() => {
+                if (sentences.length === 0) {
+                    return { english: 'Loading...', vietnamese: 'Đang tải...' };
+                }
+                return sentences[currentIndex];
+            }, [sentences, currentIndex]);
+
+            const handleSpeak = useCallback((textToSpeak) => {
+                if (canSpeak && textToSpeak && textToSpeak !== 'Loading...') {
+                    // Remove emojis before speaking
+                    const cleanText = textToSpeak.replace(/([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD10-\uDDFF])/g, '').trim();
+                    const utterance = new SpeechSynthesisUtterance(cleanText);
+                    utterance.lang = 'en-US';
+                    utterance.onstart = () => setIsSpeaking(true);
+                    utterance.onend = () => setIsSpeaking(false);
+                    utterance.onerror = () => setIsSpeaking(false);
+                    window.speechSynthesis.cancel();
+                    window.speechSynthesis.speak(utterance);
+                }
+            }, [canSpeak]);
+
+            const handleRestart = useCallback(() => {
+                setSentences(shuffleSentences());
+                setCurrentIndex(0);
+                setGameState(GameState.READ);
+            }, [shuffleSentences]);
+
+            const handleNextAction = useCallback(() => {
+                window.speechSynthesis.cancel();
+                if (gameState === GameState.READ) {
+                    setGameState(GameState.TRANSLATE);
+                } else if (gameState === GameState.TRANSLATE) {
+                    setGameState(GameState.REVEAL);
+                } else if (gameState === GameState.REVEAL) {
+                    if (currentIndex === sentences.length - 1) {
+                        setGameState(GameState.COMPLETE);
+                    } else {
+                        setCurrentIndex((prevIndex) => prevIndex + 1);
+                        setGameState(GameState.READ);
+                    }
+                }
+            }, [gameState, sentences.length, currentIndex]);
+            
+            const getButtonText = () => {
+                switch (gameState) {
+                    case GameState.READ: return "Practice Translation ✍️";
+                    case GameState.TRANSLATE: return "Show English Answer 👀";
+                    case GameState.REVEAL: return "Next Sentence →";
+                    case GameState.COMPLETE: return "Play Again 🔄";
+                    default: return "Next";
+                }
+            };
+            
+            const mainButtonAction = gameState === GameState.COMPLETE ? handleRestart : handleNextAction;
+
+            const progress = sentences.length > 0 ? ((currentIndex + 1) / sentences.length) * 100 : 0;
+            const progressText = sentences.length > 0 ? `${currentIndex + 1} / ${sentences.length}` : '0 / 0';
+
+            return (
+                React.createElement('main', { className: "min-h-screen bg-gradient-to-br from-slate-100 to-sky-200 text-slate-800 flex flex-col items-center justify-center p-4 sm:p-6 font-sans" },
+                    React.createElement('div', { className: "w-full max-w-4xl flex-grow flex flex-col" },
+                        React.createElement('header', { className: "text-center py-4" },
+                            React.createElement('h1', { className: "text-3xl sm:text-4xl font-bold text-sky-800" }, "Bilingual Flashcards 🇻🇳🇬🇧"),
+                            React.createElement('p', { className: "text-lg text-slate-600 mt-1" }, "English & Vietnamese Practice")
+                        ),
+                        
+                        React.createElement('div', { className: "w-full my-4" },
+                            React.createElement('div', { className: "flex justify-between items-center text-sm text-slate-600 mb-1 px-1" },
+                                React.createElement('span', null, "Progress"),
+                                React.createElement('span', { className: "font-medium" }, gameState === GameState.COMPLETE ? `Complete! 🎉` : progressText)
+                            ),
+                            React.createElement('div', { className: "w-full h-3 bg-slate-300/80 rounded-full overflow-hidden" },
+                                React.createElement('div', {
+                                    className: "h-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all duration-500 ease-out",
+                                    style: { width: `${gameState === GameState.COMPLETE ? 100 : progress}%` }
+                                })
+                            )
+                        ),
+
+                        React.createElement('div', { className: "flex-grow flex items-center justify-center" },
+                            React.createElement('div', { className: "bg-white/70 backdrop-blur-md rounded-2xl shadow-lg p-6 sm:p-10 md:p-12 w-full text-center flex flex-col justify-center min-h-[350px] md:min-h-[450px]" },
+                                gameState === GameState.READ && (
+                                    React.createElement('div', { className: "space-y-6 animate-fade-in" },
+                                        React.createElement('div', null,
+                                            React.createElement('p', { className: "text-sm font-medium text-indigo-600 mb-2" }, "READ (Tiếng Anh) 🧐"),
+                                            React.createElement('div', { className: "flex items-center justify-center gap-x-4" },
+                                                React.createElement('p', { className: "text-3xl md:text-5xl font-semibold text-slate-900" }, currentPair.english),
+                                                canSpeak && React.createElement('button', {
+                                                    onClick: () => handleSpeak(currentPair.english),
+                                                    disabled: isSpeaking,
+                                                    className: `p-3 rounded-full transition-all duration-200 disabled:cursor-wait ${isSpeaking ? 'text-sky-600 bg-sky-100 animate-pulse' : 'text-slate-500 hover:bg-sky-100'}`,
+                                                    'aria-label': "Read sentence aloud"
+                                                }, React.createElement(SpeakerIcon, { className: "h-7 w-7" }))
+                                            )
+                                        ),
+                                        React.createElement('hr', { className: "border-slate-300 w-1/4 mx-auto" }),
+                                        React.createElement('div', null,
+                                            React.createElement('p', { className: "text-sm text-slate-500 mb-2" }, "TRANSLATION (Tiếng Việt)"),
+                                            React.createElement('p', { className: "text-xl md:text-3xl text-slate-700" }, currentPair.vietnamese)
+                                        )
+                                    )
+                                ),
+
+                                gameState === GameState.TRANSLATE && (
+                                    React.createElement('div', { className: "space-y-4 animate-fade-in" },
+                                        React.createElement('p', { className: "text-sm font-medium text-indigo-600 mb-2" }, "TRANSLATE THIS TO ENGLISH ✍️"),
+                                        React.createElement('p', { className: "text-3xl md:text-5xl font-semibold text-slate-900" }, currentPair.vietnamese)
+                                    )
+                                ),
+
+                                gameState === GameState.REVEAL && (
+                                     React.createElement('div', { className: "space-y-6 animate-fade-in" },
+                                        React.createElement('div', null,
+                                            React.createElement('p', { className: "text-sm text-slate-500 mb-2" }, "YOUR SENTENCE (Tiếng Việt)"),
+                                            React.createElement('p', { className: "text-xl md:text-3xl text-slate-700" }, currentPair.vietnamese)
+                                        ),
+                                        React.createElement('hr', { className: "border-slate-300 w-1/4 mx-auto" }),
+                                        React.createElement('div', null,
+                                            React.createElement('p', { className: "text-sm font-medium text-indigo-600 mb-2" }, "CORRECT ANSWER (Tiếng Anh) ✅"),
+                                             React.createElement('div', { className: "flex items-center justify-center gap-x-4" },
+                                                React.createElement('p', { className: "text-3xl md:text-5xl font-semibold text-slate-900" }, currentPair.english),
+                                                canSpeak && React.createElement('button', {
+                                                    onClick: () => handleSpeak(currentPair.english),
+                                                    disabled: isSpeaking,
+                                                    className: `p-3 rounded-full transition-all duration-200 disabled:cursor-wait ${isSpeaking ? 'text-sky-600 bg-sky-100 animate-pulse' : 'text-slate-500 hover:bg-sky-100'}`,
+                                                    'aria-label': "Read sentence aloud"
+                                                }, React.createElement(SpeakerIcon, { className: "h-7 w-7" }))
+                                            )
+                                        )
+                                    )
+                                ),
+                                
+                                gameState === GameState.COMPLETE && (
+                                     React.createElement('div', { className: "space-y-4 animate-fade-in text-center" },
+                                        React.createElement('p', { className: "text-6xl md:text-7xl" }, "🎉"),
+                                        React.createElement('h2', { className: "text-3xl md:text-4xl font-bold text-sky-800" }, "Congratulations!"),
+                                        React.createElement('p', { className: "text-lg text-slate-600" }, "You've completed all the sentences.")
+                                     )
+                                )
+                            )
+                        ),
+
+                        React.createElement('div', { className: "sticky bottom-0 py-4 mt-auto bg-slate-100/50 backdrop-blur-sm -mx-4 px-4 sm:-mx-6 sm:px-6" },
+                            React.createElement('button', {
+                                onClick: mainButtonAction,
+                                disabled: sentences.length === 0,
+                                className: "w-full max-w-md mx-auto bg-indigo-500 hover:bg-indigo-600 disabled:bg-slate-400 disabled:cursor-not-allowed text-white font-bold text-lg py-4 px-8 rounded-full shadow-lg hover:shadow-indigo-500/50 transform hover:-translate-y-1 transition-all duration-300 ease-in-out focus:outline-none focus:ring-4 focus:ring-indigo-300"
+                            },
+                                getButtonText()
+                            )
+                        )
+                    )
+                )
+            );
+        };
+        
+        const rootElement = document.getElementById('root');
+        if (!rootElement) {
+          throw new Error("Could not find root element to mount to");
+        }
+
+        const root = ReactDOM.createRoot(rootElement);
+        root.render(
+          React.createElement(React.StrictMode, null, React.createElement(App, null))
+        );
+    </script>
+</body>
+</html>
